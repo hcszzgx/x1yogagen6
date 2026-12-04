@@ -1,0 +1,50 @@
+name: Build Custom AppleALC (ALC287 layout28)
+
+# 触发方式：push 到任意分支，或在 Actions 页面手动点 Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "**" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clone AppleALC + MacKernelSDK
+        run: |
+          git clone --depth 1 https://github.com/acidanthera/AppleALC.git
+          cd AppleALC
+          git clone --depth 1 https://github.com/acidanthera/MacKernelSDK.git
+
+      - name: Bootstrap Lilu SDK
+        working-directory: AppleALC
+        run: |
+          src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/Lilu/master/Lilu/Scripts/bootstrap.sh) && eval "$src"
+
+      - name: Inject custom layout28 (inject_layout.py)
+        working-directory: AppleALC
+        run: python3 ../inject_layout.py
+
+      - name: Build Release (same as official CI)
+        working-directory: AppleALC
+        run: xcodebuild -jobs 2 -configuration Release -arch ACID32 -arch x86_64
+
+      - name: Verify + package
+        run: |
+          KEXT="AppleALC/build/Release/AppleALC.kext"
+          if [ ! -d "$KEXT" ]; then echo "BUILD FAILED: kext not found"; exit 1; fi
+          echo "--- 检查二进制里的 layout28 资源 ---"
+          strings "$KEXT/Contents/MacOS/AppleALC" | grep -i "layout28\|ALC287" | head -5 || true
+          mkdir -p out
+          cp -R "$KEXT" out/
+          cd out && zip -q -r ../AppleALC-layout28.kext.zip AppleALC.kext
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppleALC-layout28
+          path: AppleALC-layout28.kext.zip
+          retention-days: 90
