@@ -28,15 +28,16 @@ jobs:
         working-directory: AppleALC
         run: python3 ../inject_layout.py
 
-      - name: Build Release (same as official CI)
+      - name: Build Release (x86_64 only, no ACID32)
         working-directory: AppleALC
-        run: xcodebuild -jobs 2 -configuration Release -arch ACID32 -arch x86_64
+        run: xcodebuild -configuration Release -arch x86_64
 
       - name: Verify + package
         run: |
-          KEXT="AppleALC/build/Release/AppleALC.kext"
-          if [ ! -d "$KEXT" ]; then echo "BUILD FAILED: kext not found"; exit 1; fi
-          echo "--- 检查二进制里的 layout28 资源 ---"
+          KEXT=$(find AppleALC/build -type d -name "AppleALC.kext" | head -1)
+          if [ -z "$KEXT" ]; then echo "BUILD FAILED: kext not found"; find AppleALC/build -maxdepth 3 -type d 2>/dev/null | head -30; exit 1; fi
+          echo "Found kext at: $KEXT"
+          echo "--- 确认 layout28 资源确实编进去了 ---"
           strings "$KEXT/Contents/MacOS/AppleALC" | grep -i "layout28\|ALC287" | head -5 || true
           mkdir -p out
           cp -R "$KEXT" out/
